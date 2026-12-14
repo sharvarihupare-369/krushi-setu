@@ -1,3 +1,4 @@
+import { LoadingIndicator } from "./loading-indicator";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
@@ -121,7 +122,7 @@ export function Directory() {
     return query.isError ? (
       <button onClick={() => query.refetch()}>{l("retry")}</button>
     ) : (
-      l("loading")
+      <LoadingIndicator compact />
     );
   const { locations, schemes, stages } = query.data;
   const scheme =
@@ -370,7 +371,7 @@ export function IntakeForm() {
       {isError ? (
         <button onClick={() => refetch()}>{l("retry")}</button>
       ) : !data ? (
-        l("loading")
+        <LoadingIndicator compact />
       ) : (
         <form
           onSubmit={(event) =>

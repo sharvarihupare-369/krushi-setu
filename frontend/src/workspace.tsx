@@ -1,4 +1,5 @@
 "use client";
+import { LoadingIndicator } from "./components/loading-indicator";
 import { useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -38,7 +39,7 @@ export default function Workspace(props: Props) {
     return query.isError ? (
       <button onClick={() => query.refetch()}>{l("retry")}</button>
     ) : (
-      l("loading")
+      <LoadingIndicator />
     );
   return (
     <Case

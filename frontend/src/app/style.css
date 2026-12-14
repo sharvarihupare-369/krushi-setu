@@ -1332,3 +1332,34 @@ td a {
 .verification-block ul {
   list-style: disc inside;
 }
+
+.loading-indicator {
+  display: grid;
+  place-items: center;
+  min-height: min(50dvh, 420px);
+}
+
+.loading-indicator.compact {
+  min-height: 120px;
+}
+
+.loading-indicator-ring {
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--border);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: loading-indicator-spin 0.8s linear infinite;
+}
+
+@keyframes loading-indicator-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-indicator-ring {
+    animation: none;
+  }
+}

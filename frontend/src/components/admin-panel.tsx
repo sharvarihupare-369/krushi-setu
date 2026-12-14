@@ -1,3 +1,4 @@
+import { LoadingIndicator } from "./loading-indicator";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { UserPlus, ChevronRight, RefreshCw } from "lucide-react";
@@ -52,7 +53,7 @@ export default function AdminPanel() {
     return isError ? (
       <button onClick={() => refetch()}>{l("retry")}</button>
     ) : (
-      <p>{l("loading")}</p>
+      <LoadingIndicator />
     );
   const { users, locations } = data;
   const user = users.find((u) => u.id === selected);
@@ -338,7 +339,7 @@ function Review({
       {events.isError ? (
         <button onClick={() => events.refetch()}>{l("retry")}</button>
       ) : events.isPending ? (
-        l("loading")
+        <LoadingIndicator compact />
       ) : !events.data.length ? (
         l("noActivity")
       ) : (

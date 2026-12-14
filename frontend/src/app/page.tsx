@@ -1,4 +1,5 @@
 "use client";
+import { LoadingIndicator } from "../components/loading-indicator";
 import { useState, useEffect, useCallback } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import {
@@ -157,7 +158,12 @@ function Portal({
       </option>
     </select>
   );
-  if (me.isPending) return <main>{l("loading")}</main>;
+  if (me.isPending)
+    return (
+      <main>
+        <LoadingIndicator />
+      </main>
+    );
   if (!me.data)
     return (
       <div className="login">
@@ -251,7 +257,7 @@ function Portal({
             summary.isError ? (
               <button onClick={() => summary.refetch()}>{l("retry")}</button>
             ) : (
-              l("loading")
+              <LoadingIndicator />
             )
           ) : view === "newApplication" && u.role === "taluka" ? (
             <IntakeForm />
@@ -508,7 +514,7 @@ function Listing({ s, p }: { s: Summary; p: Strings }) {
       ) : isError ? (
         <button onClick={() => refetch()}>{l("retry")}</button>
       ) : (
-        l("loading")
+        <LoadingIndicator compact />
       )}
     </section>
   );
