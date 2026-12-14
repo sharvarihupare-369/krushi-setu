@@ -1,0 +1,56 @@
+name: check
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: krushi_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DEMO: "true"
+      PASSWORD: CI-fixture
+      SECRET: disposable-only-generated-for-ci-local-0000
+      ORIGIN: http://localhost:3000
+      API_ORIGIN: http://127.0.0.1:8000
+      DATABASE_URL: postgresql://postgres:ci@localhost:5432/krushi_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - working-directory: backend
+        run: |
+          uv sync --frozen --python 3.14
+          source .venv/bin/activate
+          ruff check .
+          ruff format --check .
+          alembic upgrade head
+          python -m app.samples
+          python -m pytest -q
+          python -m evaluations.run
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+          npx tsc --noEmit
+          npx playwright install --with-deps chromium
+      - run: |
+          PGPASSWORD=ci createdb -U postgres -h localhost browser
+          export DATABASE_URL=postgresql://postgres:ci@localhost:5432/browser
+          cd backend
+          source .venv/bin/activate
+          alembic upgrade head
+          python -m app.samples
+          uvicorn app.main:app --no-access-log &
+          cd ../frontend
+          npm start &
+          curl --retry 15 --retry-connrefused --retry-delay 1 http://localhost:3000
+          npx playwright test

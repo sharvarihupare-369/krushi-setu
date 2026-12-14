@@ -1,0 +1,1 @@
+Use strict TypeScript, localized UI strings and typed Python. Keep permissions and version checks on every mutation. Never use real records. Cite rule changes and add regression tests. Run Ruff, pytest, Vitest and Next build before release.

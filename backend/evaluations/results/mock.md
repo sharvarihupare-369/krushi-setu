@@ -1,0 +1,39 @@
+# mock regression
+
+- passed = 24
+- total = 24
+- mean_ms = 45.59
+- p95_ms = 0.23
+- estimated_cost = None
+- valid = 1
+- complete = 1
+- grounded = 1
+- precision = 1.0
+- recall = 1.0
+- field_accuracy = 1
+- report_keyword = 1
+
+- extract-survey True
+- extract-owner True
+- extract-land True
+- missing-owner True
+- missing-land True
+- compare-owner True
+- extract-amount True
+- compare-amount True
+- compare-land True
+- unknown-holding True
+- report-working True
+- report-working True
+- report-water True
+- summary-checks True
+- injection-survey True
+- schema-fake True
+- schema-amount True
+- timeout-timeout True
+- outage-outage True
+- scope-other True
+- cache-corrected True
+- schema-source True
+- schema-evidence True
+- schema-requires_human_review True

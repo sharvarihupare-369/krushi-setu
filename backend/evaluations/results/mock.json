@@ -1,0 +1,234 @@
+{
+  "stats": {
+    "passed": 24,
+    "total": 24,
+    "mean_ms": 45.59,
+    "p95_ms": 0.23,
+    "estimated_cost": null,
+    "valid": 1,
+    "complete": 1,
+    "grounded": 1,
+    "precision": 1.0,
+    "recall": 1.0,
+    "field_accuracy": 1,
+    "report_keyword": 1
+  },
+  "rows": [
+    {
+      "case": "extract-survey",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "document-analysis",
+      "valid": true,
+      "grounded": true,
+      "expected_missing": false,
+      "predicted_missing": false,
+      "complete": true,
+      "ms": 0.05
+    },
+    {
+      "case": "extract-owner",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "document-analysis",
+      "valid": true,
+      "grounded": true,
+      "expected_missing": false,
+      "predicted_missing": false,
+      "complete": true,
+      "ms": 0.03
+    },
+    {
+      "case": "extract-land",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "document-analysis",
+      "valid": true,
+      "grounded": true,
+      "expected_missing": false,
+      "predicted_missing": false,
+      "complete": true,
+      "ms": 0.02
+    },
+    {
+      "case": "missing-owner",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "document-analysis",
+      "valid": true,
+      "grounded": true,
+      "expected_missing": true,
+      "predicted_missing": true,
+      "complete": true,
+      "ms": 0.01
+    },
+    {
+      "case": "missing-land",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "document-analysis",
+      "valid": true,
+      "grounded": true,
+      "expected_missing": true,
+      "predicted_missing": true,
+      "complete": true,
+      "ms": 0.01
+    },
+    {
+      "case": "compare-owner",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "document-analysis",
+      "valid": true,
+      "grounded": true,
+      "expected_missing": false,
+      "predicted_missing": false,
+      "complete": true,
+      "ms": 0.01
+    },
+    {
+      "case": "extract-amount",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "invoice-analysis",
+      "valid": true,
+      "grounded": true,
+      "expected_missing": false,
+      "predicted_missing": false,
+      "complete": true,
+      "ms": 0.01
+    },
+    {
+      "case": "compare-amount",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "invoice-analysis",
+      "valid": true,
+      "grounded": true,
+      "expected_missing": false,
+      "predicted_missing": false,
+      "complete": true,
+      "ms": 0.01
+    },
+    {
+      "case": "compare-land",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "document-analysis",
+      "valid": true,
+      "grounded": true,
+      "expected_missing": false,
+      "predicted_missing": false,
+      "complete": true,
+      "ms": 0.01
+    },
+    {
+      "case": "unknown-holding",
+      "pass": true,
+      "mode": "local",
+      "ms": 0.01
+    },
+    {
+      "case": "report-working",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "inspection-report",
+      "valid": true,
+      "grounded": true,
+      "ms": 0.01
+    },
+    {
+      "case": "report-working",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "inspection-report",
+      "valid": true,
+      "grounded": true,
+      "ms": 0.01
+    },
+    {
+      "case": "report-water",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "inspection-report",
+      "valid": true,
+      "grounded": true,
+      "ms": 0.01
+    },
+    {
+      "case": "summary-checks",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "final-summary",
+      "valid": true,
+      "grounded": true,
+      "ms": 0.01
+    },
+    {
+      "case": "injection-survey",
+      "pass": true,
+      "mode": "fixture",
+      "feature": "document-analysis",
+      "valid": true,
+      "grounded": true,
+      "expected_missing": false,
+      "predicted_missing": false,
+      "complete": true,
+      "ms": 0.01
+    },
+    {
+      "case": "schema-fake",
+      "pass": true,
+      "mode": "local",
+      "ms": 0.01
+    },
+    {
+      "case": "schema-amount",
+      "pass": true,
+      "mode": "local",
+      "ms": 0.01
+    },
+    {
+      "case": "timeout-timeout",
+      "pass": true,
+      "mode": "local",
+      "ms": 1093.29
+    },
+    {
+      "case": "outage-outage",
+      "pass": true,
+      "mode": "local",
+      "ms": 0.06
+    },
+    {
+      "case": "scope-other",
+      "pass": true,
+      "mode": "local",
+      "ms": 0.07
+    },
+    {
+      "case": "cache-corrected",
+      "pass": true,
+      "mode": "local",
+      "ms": 0.23
+    },
+    {
+      "case": "schema-source",
+      "pass": true,
+      "mode": "local",
+      "ms": 0.11
+    },
+    {
+      "case": "schema-evidence",
+      "pass": true,
+      "mode": "local",
+      "ms": 0.09
+    },
+    {
+      "case": "schema-requires_human_review",
+      "pass": true,
+      "mode": "local",
+      "ms": 0.06
+    }
+  ]
+}
