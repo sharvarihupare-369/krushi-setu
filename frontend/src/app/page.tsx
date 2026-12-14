@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import {
   QueryClientProvider,
@@ -8,6 +8,11 @@ import {
 } from "@tanstack/react-query";
 import { Notifications } from "../components/feedback";
 import { toast } from "react-toastify";
+import {
+  Directory,
+  IntakeForm,
+  PreferencesForm,
+} from "../components/configuration";
 import AdminPanel from "../components/admin-panel";
 import type { Area } from "../components/placement";
 import AuthForm from "../components/auth-form";
@@ -85,6 +90,10 @@ export default function Page() {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+  const changeLanguage = useCallback((next: "mr" | "en") => {
+    localStorage.lang = next;
+    set(next);
+  }, []);
   return (
     <QueryClientProvider client={client}>
       <NextIntlClientProvider
@@ -93,12 +102,7 @@ export default function Page() {
         timeZone="Asia/Kolkata"
       >
         <Notifications />
-        <Portal
-          changeLanguage={(next) => {
-            localStorage.lang = next;
-            set(next);
-          }}
-        />
+        <Portal changeLanguage={changeLanguage} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -128,6 +132,9 @@ function Portal({
     queryKey: ["me"],
     queryFn: () => api<Person>("auth/me"),
   });
+  useEffect(() => {
+    if (me.data?.language) changeLanguage(me.data.language);
+  }, [me.data?.language, changeLanguage]);
   const summary = useQuery({
     queryKey: ["summary"],
     queryFn: () => api<Summary>("dashboard/summary"),
@@ -171,24 +178,32 @@ function Portal({
     s = summary.data,
     p = Object.fromEntries(new URLSearchParams(location.search)),
     admin = u.role === "admin",
-    view = admin ? "manageUsers" : p.view || "home";
+    view = admin
+      ? p.view === "configuration"
+        ? "configuration"
+        : "manageUsers"
+      : p.view || "home";
   return (
     <div className={"shell " + (menu ? "toggled" : "")}>
       <aside>
         <Brand />
-        {Object.entries(admin ? { manageUsers: Users } : nav).map(
-          ([k, Icon]) => (
-            <button
-              key={k}
-              aria-current={view === k ? "page" : undefined}
-              className={view === k ? "active" : ""}
-              onClick={() => go(k)}
-            >
-              <Icon size={20} />
-              {l(k)}
-            </button>
-          ),
-        )}
+        {Object.entries(
+          admin
+            ? { manageUsers: Users, configuration: Settings }
+            : u.role === "taluka"
+              ? { ...nav, newApplication: Files }
+              : nav,
+        ).map(([k, Icon]) => (
+          <button
+            key={k}
+            aria-current={view === k ? "page" : undefined}
+            className={view === k ? "active" : ""}
+            onClick={() => go(k)}
+          >
+            <Icon size={20} />
+            {l(k)}
+          </button>
+        ))}
         <small>{l("demo")}</small>
       </aside>
       <div className="content">
@@ -227,22 +242,30 @@ function Portal({
         </header>
         <main>
           {admin ? (
-            <AdminPanel />
+            view === "configuration" ? (
+              <Directory />
+            ) : (
+              <AdminPanel />
+            )
           ) : !s ? (
             summary.isError ? (
               <button onClick={() => summary.refetch()}>{l("retry")}</button>
             ) : (
               l("loading")
             )
+          ) : view === "newApplication" && u.role === "taluka" ? (
+            <IntakeForm />
           ) : p.id ? (
             <Workspace summary={s} user={u} id={p.id} />
           ) : view === "settings" ? (
             <section>
               <h2>{u.name}</h2>
               {u.email}
-              <p>
-                {l("language")} {language}
-              </p>
+              <PreferencesForm
+                key={u.preference_version}
+                user={u}
+                onLanguage={changeLanguage}
+              />
             </section>
           ) : view === "home" ? (
             <>
@@ -264,6 +287,12 @@ function Portal({
                 </div>
                 <Landscape />
               </div>
+              {!!s.reminders?.length && (
+                <section>
+                  <h2>{l("reminders")}</h2>
+                  <Rows rows={s.reminders} />
+                </section>
+              )}
               <div className="metrics">
                 {Object.entries(s.stats).map(([k, v], i) => {
                   const Icon = icons[i];
@@ -299,7 +328,7 @@ function Portal({
                     {l("all")} →
                   </button>
                 </div>
-                <small>{l("reason")}</small>
+                <small>{l("priorityHelp")}</small>
                 {s.queue.length ? (
                   <Rows rows={s.queue.slice(0, 5)} />
                 ) : (

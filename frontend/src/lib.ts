@@ -18,10 +18,19 @@ export type Summary = {
   queue: Row[];
   recent: { action: string; app: string; created: string }[];
   stages: string[];
+  reminders?: Row[];
   staff: string[];
   villages: string[];
 };
-export type Person = { name: string; role: string; email: string; id: number };
+export type Person = {
+  language?: "en" | "mr";
+  reminders?: boolean;
+  preference_version?: number;
+  name: string;
+  role: string;
+  email: string;
+  id: number;
+};
 export type Strings = Record<string, string>;
 export type Inspection = {
   answers: Strings;
@@ -30,8 +39,21 @@ export type Inspection = {
   visited: string;
   location?: number[];
 };
-export type Doc = { id: string; kind: string; fields: Strings; state: string };
+export type Doc = {
+  id: string;
+  kind: string;
+  fields: Strings;
+  state: string;
+  filename?: string | null;
+};
 export type Detail = Row & {
+  officer_intake?: boolean;
+  progress?: {
+    id: string;
+    current: boolean;
+    complete: boolean;
+    labels: Partial<Record<string, string>>;
+  }[];
   version: number;
   config: {
     source: string;
@@ -141,6 +163,10 @@ export async function api<T = unknown>(
                   ? "passwordHelp"
                   : "authUnavailable",
     );
+  }
+  if (r.status === 422 && path.endsWith("/confirm-verification")) {
+    const { detail } = await r.json();
+    if (detail === "verificationIncomplete") throw Error(detail);
   }
   if (!r.ok)
     throw Error(

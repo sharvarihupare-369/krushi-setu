@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -75,6 +75,7 @@ function Case({
   const [aiOpen, setAiOpen] = useState(false);
   const [tab, select] = useState(initial),
     [busy, setBusy] = useState(false),
+    [uploading, setUploading] = useState(false),
     [pending, setPending] = useState<Confirmation | null>(null),
     [remarks, note] = useState(""),
     [target, setTarget] = useState(""),
@@ -83,6 +84,12 @@ function Case({
     [active, pick] = useState(""),
     [fields, edit] = useState<Strings>({}),
     [state, mark] = useState("pending");
+  const [invoiceInput, setInvoiceInput] = useState({
+    invoice_number: "",
+    invoice_dealer: "",
+    invoice_issued: "",
+    invoice_amount: "",
+  });
   const [draft, setDraft] = useState<Inspection>({
     answers: a.inspection?.answers || {},
     report: a.inspection?.report || "",
@@ -99,6 +106,9 @@ function Case({
   }
   const docs = a.documents || [],
     doc = docs.find((d) => d.id === active);
+  const blockedChecks = (a.checks || []).filter(
+    (check) => check.result !== "PASS",
+  );
   const invoiceDoc = docs.find((d) => d.kind === "invoice");
   const assignmentBlock = a.issues?.length
     ? "invoiceConflict"
@@ -134,7 +144,8 @@ function Case({
     } catch (e) {
       toast.error(
         l(
-          e instanceof Error && ["offline", "stale"].includes(e.message)
+          e instanceof Error &&
+            ["offline", "stale", "verificationIncomplete"].includes(e.message)
             ? e.message
             : "error",
         ),
@@ -207,6 +218,7 @@ function Case({
           remarks,
           target,
           assigned: assigned ? Number(assigned) : null,
+          ...(action === "receiveInvoice" ? invoiceInput : {}),
           ...(editing ? { ...draft, visited: draft.visited || null } : {}),
         },
       );
@@ -287,6 +299,9 @@ function Case({
   const upload = (kind: string) => (
     <Upload
       kind={kind}
+      stored={docs.find((d) => d.kind === kind)}
+      disabled={busy || uploading}
+      setUploading={setUploading}
       url={
         path +
         (kind === "photo" ? "/inspection/photos" : "/documents") +
@@ -469,7 +484,10 @@ function Case({
     <>
       <div className="line case-toolbar">
         <button onClick={() => history.back()}>← {l("back")}</button>
-        <span className="badge">{l(a.status)}</span>
+        <span className="badge">
+          {a.progress?.find((step) => step.current)?.labels[locale] ||
+            l(a.status)}
+        </span>
         {stage !== 8 && stage !== 9 && (!field || editing) && (
           <Dialog.Root open={aiOpen} onOpenChange={setAiOpen}>
             <Dialog.Trigger className="primary ai-trigger">
@@ -596,19 +614,24 @@ function Case({
         )}
       </div>
       <ol className="steps" aria-label={l("progressLabel")}>
-        {summary.stages.slice(0, 9).map((k, i) => {
-          const done = stage > i && stage < 9;
-          return (
-            <li
-              key={k}
-              className={done ? "complete" : undefined}
-              aria-current={i === stage ? "step" : undefined}
-            >
-              <span>{done ? <Check size={15} /> : num(i + 1)}</span>
-              {l(k)}
-            </li>
-          );
-        })}
+        {(
+          a.progress ??
+          summary.stages.slice(0, 9).map((id, i) => ({
+            id,
+            current: i === stage,
+            complete: stage > i && stage < 9,
+            labels: {} as Partial<Record<string, string>>,
+          }))
+        ).map((step, i) => (
+          <li
+            key={step.id}
+            className={step.complete ? "complete" : undefined}
+            aria-current={step.current ? "step" : undefined}
+          >
+            <span>{step.complete ? <Check size={15} /> : num(i + 1)}</span>
+            {step.labels[locale] || l(step.id)}
+          </li>
+        ))}
       </ol>
       <div className="workspace">
         <section>
@@ -862,16 +885,88 @@ function Case({
                   )}
                 </div>
               )}
+              {a.actions.includes("receiveInvoice") && (
+                <>
+                  {(
+                    Object.keys(invoiceInput) as (keyof typeof invoiceInput)[]
+                  ).map((key) => (
+                    <label key={key}>
+                      {l(key)}
+                      <input
+                        type={
+                          key === "invoice_issued"
+                            ? "date"
+                            : key === "invoice_amount"
+                              ? "number"
+                              : "text"
+                        }
+                        min={key === "invoice_amount" ? 0.01 : undefined}
+                        step={key === "invoice_amount" ? "0.01" : undefined}
+                        value={invoiceInput[key]}
+                        onChange={(event) =>
+                          setInvoiceInput({
+                            ...invoiceInput,
+                            [key]: event.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                  {upload("invoice")}
+                </>
+              )}
+              {a.actions.includes("verify-invoice") &&
+                a.officer_intake &&
+                upload("invoice")}
+              {a.actions.includes("confirm-verification") &&
+                blockedChecks.length > 0 && (
+                  <div className="verification-block" id="verification-help">
+                    <p>{l("verificationIncomplete")}</p>
+                    <ul>
+                      {blockedChecks.map((check) => {
+                        const saved = docs.find(
+                          (item) => item.kind === check.id,
+                        );
+                        return (
+                          <li key={check.id}>
+                            {l(check.id)} ·{" "}
+                            {l(
+                              saved?.state ||
+                                (a.config.docs.includes(check.id)
+                                  ? "missing"
+                                  : "unknown"),
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <button onClick={() => select("documents")}>
+                      {l("reviewDocuments")}
+                    </button>
+                  </div>
+                )}
               {a.actions.map((k, i) => (
                 <Button
                   key={k}
                   disabled={
-                    busy || (k === "verify-invoice" && !!assignmentBlock)
+                    busy ||
+                    uploading ||
+                    (k === "confirm-verification" &&
+                      blockedChecks.length > 0) ||
+                    (k === "verify-invoice" && !!assignmentBlock) ||
+                    (k === "receiveInvoice" &&
+                      (!invoiceDoc ||
+                        Object.values(invoiceInput).some(
+                          (value) => !value.trim(),
+                        ))) ||
+                    (k === "recordCorrection" && !remarks.trim())
                   }
                   aria-describedby={
                     k === "verify-invoice" && assignmentBlock
                       ? "assignment-help"
-                      : undefined
+                      : k === "confirm-verification" && blockedChecks.length
+                        ? "verification-help"
+                        : undefined
                   }
                   variant={i && k !== "submit" ? "outline" : "default"}
                   onClick={() => act(k)}
@@ -894,59 +989,107 @@ function Upload({
   kind,
   url,
   done,
+  stored,
+  disabled,
+  setUploading,
 }: {
   kind: string;
   url: string;
   done: () => Promise<void>;
+  stored?: Doc;
+  disabled: boolean;
+  setUploading: (value: boolean) => void;
 }) {
-  const { label: l } = useLabels(),
-    [file, set] = useState<File>(),
-    [progress, tick] = useState(-1);
-  function send() {
-    if (!file) return;
+  const { label: l } = useLabels();
+  const input = useRef<HTMLInputElement>(null);
+  const inputId = useId();
+  const [file, setFile] = useState<File>();
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function send() {
+    if (!file || disabled || sending) return;
     const data = new FormData();
     data.append("file", file);
-    const req = new XMLHttpRequest();
-    req.open("POST", "/api/v1/" + url);
-    req.setRequestHeader("x-ks", "1");
-    req.upload.onprogress = (e) => tick((100 * e.loaded) / e.total);
-    req.onload = () => {
-      if (req.status === 200) {
-        set(undefined);
-        tick(-1);
-        toast.success(l("uploaded") + " · " + l(kind), { role: "status" });
-        void done();
-      } else {
-        tick(-2);
-        toast.error(l(req.status === 409 ? "stale" : "uploadFailed"));
-      }
-    };
-    req.onerror = () => {
-      tick(-2);
-      toast.error(l("uploadFailed"));
-    };
-    tick(0);
-    req.send(data);
+    setSending(true);
+    setUploading(true);
+    setFailed(false);
+    try {
+      await api(url, data);
+      if (input.current) input.current.value = "";
+      setFile(undefined);
+      await done();
+      toast.success(l("uploaded") + " · " + l(kind), { role: "status" });
+    } catch (error) {
+      setFailed(true);
+      toast.error(
+        l(
+          error instanceof Error && error.message === "stale"
+            ? "stale"
+            : "uploadFailed",
+        ),
+      );
+    } finally {
+      setSending(false);
+      setUploading(false);
+    }
+  }
+  function clear() {
+    if (input.current) input.current.value = "";
+    setFile(undefined);
+    setFailed(false);
   }
   return (
     <div className="upload">
-      <label>
-        {l(kind)}
-        <input
-          type="file"
-          accept={
-            "image/png,image/jpeg" +
-            (kind === "photo" ? "" : ",application/pdf")
-          }
-          onChange={(e) => set(e.target.files?.[0])}
-        />
-      </label>
-      {file && (
-        <button disabled={progress >= 0} onClick={send}>
-          {l(progress === -2 ? "retry" : "upload")}
-        </button>
+      <input
+        id={inputId}
+        ref={input}
+        type="file"
+        aria-label={l(kind)}
+        hidden
+        disabled={disabled}
+        accept={
+          "image/png,image/jpeg" + (kind === "photo" ? "" : ",application/pdf")
+        }
+        onChange={(event) => {
+          setFile(event.target.files?.[0]);
+          setFailed(false);
+        }}
+      />
+      {stored && (
+        <small title={stored.filename ?? undefined}>
+          {l("uploaded")}
+          {stored.filename && " · " + stored.filename}
+        </small>
       )}
-      {progress >= 0 && <progress value={progress} max={100} />}
+      {file && (
+        <small role="status">
+          {l("selectedFile")} · {file.name}
+        </small>
+      )}
+      <div className="upload-actions">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => input.current?.click()}
+        >
+          {l(stored ? "replaceFile" : "chooseDocument")}
+        </button>
+        {file && (
+          <>
+            <button
+              type="button"
+              className="primary"
+              disabled={disabled}
+              onClick={send}
+            >
+              {l(sending ? "uploading" : failed ? "retry" : "upload")}
+            </button>
+            <button type="button" disabled={disabled} onClick={clear}>
+              {l("cancel")}
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

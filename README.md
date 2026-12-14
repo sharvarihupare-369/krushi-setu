@@ -21,7 +21,7 @@ test -f .env || sed "s/^SECRET=$/SECRET=$(openssl rand -hex 32)/" .env.example >
 docker compose up --build
 ```
 
-Open [localhost:3000](http://localhost:3000). The API at [localhost:8000/docs](http://localhost:8000/docs) migrates the database and seeds 24 cases on demo startup. Rerunning the seed preserves existing work. The local sample password for each role is **Reviewer123!**. Set PASSWORD before the first seed to change it. Never reuse this password outside the local demo.
+Open [localhost:3000](http://localhost:3000). The API at [localhost:8000/docs](http://localhost:8000/docs) migrates the database and loads synthetic applications across multiple districts on demo startup. Rerunning the seed preserves existing work. The local sample password for each role is **Reviewer123!**. Set PASSWORD before the first seed to change it. Never reuse this password outside the local demo.
 
 | Role | Email |
 |---|---|
@@ -74,6 +74,10 @@ npm run dev
 ```
 
 For a disposable, loopback or Unix-socket database named krushi_demo only, RESET=krushi_demo python -m app.samples --reset clears workflow tables and reseeds. This deletes demo work. Old private files require separate cleanup. Do not run on shared databases.
+
+## Run without cloud services
+
+Document uploads and previews use local storage when `BUCKET` is empty. With Docker Compose, this storage is the `objects` volume. The application workflow can be reviewed with `GROQ_API_KEY` empty. Use the sample applications and synthetic documents for demonstrations.
 
 ## Groq setup
 

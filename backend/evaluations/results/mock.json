@@ -2,8 +2,8 @@
   "stats": {
     "passed": 24,
     "total": 24,
-    "mean_ms": 45.59,
-    "p95_ms": 0.23,
+    "mean_ms": 41.26,
+    "p95_ms": 0.06,
     "estimated_cost": null,
     "valid": 1,
     "complete": 1,
@@ -24,7 +24,7 @@
       "expected_missing": false,
       "predicted_missing": false,
       "complete": true,
-      "ms": 0.05
+      "ms": 0.04
     },
     {
       "case": "extract-owner",
@@ -36,7 +36,7 @@
       "expected_missing": false,
       "predicted_missing": false,
       "complete": true,
-      "ms": 0.03
+      "ms": 0.02
     },
     {
       "case": "extract-land",
@@ -153,7 +153,7 @@
       "feature": "inspection-report",
       "valid": true,
       "grounded": true,
-      "ms": 0.01
+      "ms": 0.0
     },
     {
       "case": "summary-checks",
@@ -162,7 +162,7 @@
       "feature": "final-summary",
       "valid": true,
       "grounded": true,
-      "ms": 0.01
+      "ms": 0.0
     },
     {
       "case": "injection-survey",
@@ -192,43 +192,43 @@
       "case": "timeout-timeout",
       "pass": true,
       "mode": "local",
-      "ms": 1093.29
+      "ms": 989.86
     },
     {
       "case": "outage-outage",
       "pass": true,
       "mode": "local",
-      "ms": 0.06
+      "ms": 0.02
     },
     {
       "case": "scope-other",
       "pass": true,
       "mode": "local",
-      "ms": 0.07
+      "ms": 0.02
     },
     {
       "case": "cache-corrected",
       "pass": true,
       "mode": "local",
-      "ms": 0.23
+      "ms": 0.06
     },
     {
       "case": "schema-source",
       "pass": true,
       "mode": "local",
-      "ms": 0.11
+      "ms": 0.03
     },
     {
       "case": "schema-evidence",
       "pass": true,
       "mode": "local",
-      "ms": 0.09
+      "ms": 0.02
     },
     {
       "case": "schema-requires_human_review",
       "pass": true,
       "mode": "local",
-      "ms": 0.06
+      "ms": 0.01
     }
   ]
 }

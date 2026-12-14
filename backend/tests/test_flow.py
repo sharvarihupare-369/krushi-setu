@@ -98,6 +98,29 @@ def test_lifecycle(monkeypatch):
                     "PATCH",
                 )
                 assert call(path)["version"] == 1
+                response = client.post(
+                    "/api/v1/" + path + "/documents",
+                    params={"kind": d["kind"], "version": call(path)["version"]},
+                    files={
+                        "file": (
+                            "Synthetic Evidence.pdf",
+                            preview.content,
+                            "application/pdf",
+                        )
+                    },
+                )
+                assert response.status_code == 200
+                saved = next(
+                    item for item in call(path)["documents"] if item["id"] == d["id"]
+                )
+                assert saved["filename"] == "Synthetic Evidence.pdf"
+                assert saved["state"] == "pending"
+                blocked = client.post(
+                    "/api/v1/" + path + "/confirm-verification",
+                    json={"version": call(path)["version"], "confirm": True},
+                )
+                assert blocked.status_code == 422
+                assert blocked.json()["detail"] == "verificationIncomplete"
             call(
                 "documents/" + d["id"] + "/verification",
                 dict(version=call(path)["version"], confirm=True, state="verified"),
@@ -182,7 +205,7 @@ def test_agent_sdk():
     model = TestModel(
         call_tools=[],
         custom_output_args=dict(
-            text="तपासणी", facts=[], missing=[], warnings=[], sources=["answers"]
+            text="तपासणी", missing=[], warnings=[], sources=["answers"]
         ),
     )
     finding, inputs, outputs = asyncio.run(
@@ -195,6 +218,44 @@ def test_agent_sdk():
         )
     )
     assert finding.requires_human_review and inputs and outputs
+
+
+def test_final_summary_allows_reading_all_sections():
+    import asyncio
+
+    from pydantic_ai.models.test import TestModel
+
+    from app.ai import generate
+
+    sections = {
+        "checks": [],
+        "proposal": {"area": "1", "cost": "71200"},
+        "inspection": {"observations": "OK"},
+        "calculation": {"subsidy": "33000"},
+        "invoice": {"amount": "71200"},
+        "pre": {"remarks": "Demo"},
+        "history": ["received", "recommend"],
+    }
+    model = TestModel(
+        call_tools=[],
+        custom_output_args=dict(
+            text="Summary complete.",
+            missing=[],
+            warnings=[],
+            sources=list(sections),
+        ),
+    )
+    finding, _, _ = asyncio.run(
+        generate(
+            model,
+            "final-summary",
+            sections,
+            {"j": 1, "district": "Pune"},
+            {"role": "district", "j": 1, "district": "Pune"},
+        )
+    )
+    assert finding.requires_human_review
+    assert set(finding.sources) == set(sections)
 
 
 def test_signup_and_legacy_upgrade(monkeypatch):
@@ -412,3 +473,237 @@ def test_account_validation() -> None:
     assert Login(email=details["email"], password=" legacy ").password == " legacy "
     with pytest.raises(ValidationError):
         Login(email=details["email"], password="  ")
+
+
+def test_multi_district_seed_integrity() -> None:
+    from app.samples import EXTRA_CASES, EXTRA_OFFICERS, JURISDICTIONS
+
+    assert JURISDICTIONS[0] == ("Kolhapur", "Karvir")
+    talukas = [taluka for _, taluka in JURISDICTIONS]
+    assert len(talukas) == len(set(talukas))
+    areas = set(JURISDICTIONS)
+    districts = {district for district, _ in JURISDICTIONS}
+    assert districts >= {"Kolhapur", "Pune", "Satara", "Sangli", "Solapur", "Nashik"}
+    taluka_roles = {
+        (district, taluka)
+        for role, _, _, district, taluka in EXTRA_OFFICERS
+        if role == "taluka"
+    }
+    field_roles = {
+        (district, taluka)
+        for role, _, _, district, taluka in EXTRA_OFFICERS
+        if role == "field"
+    }
+    district_roles = {
+        district for role, _, _, district, _ in EXTRA_OFFICERS if role == "district"
+    }
+    for role, _, email, district, taluka in EXTRA_OFFICERS:
+        assert (district, taluka) in areas
+        assert email.endswith("@krushisetu.demo")
+        assert role in ("taluka", "field", "district")
+    for district, taluka, _, _, _, _ in EXTRA_CASES:
+        assert district != "Kolhapur"
+        assert (district, taluka) in areas
+        assert (district, taluka) in taluka_roles
+        assert (district, taluka) in field_roles
+        assert district in district_roles
+
+
+def test_multi_district_seed_scoping() -> None:
+    assert "krushi_test" in os.environ["DATABASE_URL"]
+    with TestClient(app, headers={"x-ks": "1"}) as client:
+        locations = client.get("/api/v1/auth/config").json()["locations"]
+        assert any(
+            loc["id"] == 1
+            and loc["district"] == "Kolhapur"
+            and loc["taluka"] == "Karvir"
+            for loc in locations
+        )
+        assert {loc["district"] for loc in locations} >= {
+            "Kolhapur",
+            "Pune",
+            "Satara",
+            "Sangli",
+            "Solapur",
+            "Nashik",
+        }
+        client.post(
+            "/api/v1/auth/login",
+            json=dict(
+                email="district.pune@krushisetu.demo",
+                password=os.environ["PASSWORD"],
+            ),
+        )
+        pune_apps = client.get("/api/v1/applications").json()
+        assert pune_apps["total"] == 5
+        assert client.get("/api/v1/applications/KS-1001").status_code == 403
+        client.post(
+            "/api/v1/auth/login",
+            json=dict(
+                email="taluka.baramati@krushisetu.demo",
+                password=os.environ["PASSWORD"],
+            ),
+        )
+        baramati_apps = client.get("/api/v1/applications").json()
+        assert baramati_apps["total"] == 3
+        ks_1026 = client.get("/api/v1/applications/KS-1026").json()
+        assert len(ks_1026["staff"]) == 2
+
+
+def test_live_configuration() -> None:
+    assert "krushi_test" in os.environ["DATABASE_URL"]
+    with TestClient(app, headers={"x-ks": "1"}) as client:
+        root = "/api/v1/"
+
+        def login(email: str, password: str) -> None:
+            assert (
+                client.post(
+                    root + "auth/login", json={"email": email, "password": password}
+                ).status_code
+                == 200
+            )
+
+        login("admin@krushisetu.demo", "Demo-admin-123")
+        assert (
+            client.post(
+                root + "admin/locations",
+                json={"district": "Demo District", "taluka": "Demo Taluka"},
+            ).status_code
+            == 201
+        )
+        config = client.get(root + "admin/configuration").json()
+        added = next(
+            loc for loc in config["locations"] if loc["taluka"] == "Demo Taluka"
+        )
+        path = root + "admin/locations/" + str(added["id"])
+        pause = {"version": added["version"], "enabled": False}
+        assert client.patch(path, json=pause).status_code == 200
+        assert client.patch(path, json=pause).status_code == 409
+        assert added["id"] not in [
+            loc["id"] for loc in client.get(root + "auth/config").json()["locations"]
+        ]
+        publish = {
+            "base": "demo-v1",
+            "version": "test-settings",
+            "scheme": "Synthetic Scheme",
+            "source": "https://example.test/rules",
+            "days": 20,
+            "max_area": "2.5",
+            "cap": "45000",
+            "small_rate": 50,
+            "other_rate": 40,
+            "pending_days": 1,
+            "due_days": 3,
+            "docs": ["identity"],
+            "questions": ["discrepancy"],
+            "labels": {"DOCUMENT_VERIFICATION": {"en": "Review synthetic records"}},
+        }
+        assert client.post(root + "admin/schemes", json=publish).status_code == 201
+        assert client.post(root + "admin/schemes", json=publish).status_code == 409
+
+        login("field@krushisetu.demo", os.environ["PASSWORD"])
+        assert client.get(root + "admin/configuration").status_code == 403
+        assert (
+            client.post(
+                root + "applications",
+                json={
+                    "name": "Demo Applicant",
+                    "village": "Demo Village",
+                    "crop": "Demo Crop",
+                    "survey": "A1",
+                    "category": "small",
+                    "rule": "test-settings",
+                    "land": "2",
+                    "area": "1",
+                    "cost": "10000",
+                },
+            ).status_code
+            == 403
+        )
+
+        login("taluka@krushisetu.demo", os.environ["PASSWORD"])
+        user = client.get(root + "auth/me").json()
+        prefs = {
+            "version": user["preference_version"],
+            "language": "en",
+            "reminders": False,
+        }
+        assert client.patch(root + "auth/preferences", json=prefs).status_code == 200
+        assert client.patch(root + "auth/preferences", json=prefs).status_code == 409
+        assert client.get(root + "auth/me").json()["language"] == "en"
+        assert client.get(root + "dashboard/summary").json()["reminders"] == []
+        result = client.post(
+            root + "applications",
+            json={
+                "name": "Demo Applicant",
+                "village": "Demo Village",
+                "crop": "Demo Crop",
+                "survey": "A1",
+                "category": "small",
+                "rule": "test-settings",
+                "land": "2",
+                "area": "1",
+                "cost": "10000",
+            },
+        )
+        assert result.status_code == 201, result.text
+        case = client.get(root + "applications/" + result.json()["id"]).json()
+        assert case["status"] == stages[0]
+        assert case["config"]["docs"] == ["identity"]
+        assert case["officer_intake"]
+        ref = root + "applications/" + result.json()["id"]
+        assert (
+            client.post(
+                ref + "/confirm-verification", json={"version": 1, "confirm": True}
+            ).status_code
+            == 422
+        )
+
+        async def install_fixture() -> None:
+            from app.db import pool
+
+            async with await pool() as db:
+                await db.execute(
+                    "update applications set status=$2, deadline=$3 where id=$1",
+                    case["id"],
+                    stages[2],
+                    today(),
+                )
+                await db.execute(
+                    """insert into pre_sanctions(app,actor,issued) values($1,$2,$3)""",
+                    case["id"],
+                    user["id"],
+                    today(),
+                )
+                await db.execute(
+                    """insert into documents(app,kind,key) values($1,'invoice','demo-fixture')""",
+                    case["id"],
+                )
+
+        import asyncio
+
+        asyncio.run(install_fixture())
+        assert client.get(ref).json()["actions"] == ["receiveInvoice"]
+        body = {
+            "version": 1,
+            "confirm": True,
+            "invoice_number": "DEMO001",
+            "invoice_dealer": "Demo Dealer",
+            "invoice_issued": today().isoformat(),
+            "invoice_amount": "3000",
+        }
+        assert (
+            client.post(
+                ref + "/receiveInvoice", json={**body, "version": 2}
+            ).status_code
+            == 409
+        )
+        assert client.post(ref + "/receiveInvoice", json=body).status_code == 200
+        assert client.get(ref).json()["invoice"]["number"] == "DEMO001"
+
+        assert case["progress"][0]["labels"]["en"] == "Review synthetic records"
+        assert (
+            client.get(root + "applications/KS-1001")
+            .json()["rule"]
+            .startswith("demo-v1")
+        )

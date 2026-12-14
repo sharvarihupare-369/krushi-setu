@@ -8,8 +8,9 @@ from collections import Counter, defaultdict, deque
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 from fastapi import (
@@ -35,7 +36,8 @@ from pydantic import (
 )
 
 from . import accounts
-from .db import DB, demo, dump, need, pool
+from . import configuration as cfg
+from .db import DB, demo, dump, need, pool, today
 from .passwords import hash_password, verify_password
 from .storage import read, store, validate
 from .workflow import (
@@ -151,9 +153,14 @@ async def actor(req: Request, c: Conn) -> Data:
     except jwt.InvalidTokenError:
         raise HTTPException(401)
     row = await c.fetchrow(
-        """select u.id,u.name,u.email,u.role,u.j,j.district from users u join sessions on uid=u.id
+        """select u.id,u.name,u.email,u.role,u.j,j.district,u.language,u.reminders,u.preference_version from users u join sessions on uid=u.id
         left join jurisdictions j on u.j=j.id where active and account_status='approved'
-        and token=$1 and u.id=$2 and expires>now() for share of u""",
+        and token=$1 and u.id=$2 and expires>now()"""
+        + (
+            " for update of u"
+            if req.url.path.endswith("/auth/preferences")
+            else " for share of u"
+        ),
         claims["sid"],
         claims["uid"],
     )
@@ -270,7 +277,12 @@ async def auth_config(c: Conn) -> Data:
 
 
 async def create_officer(b: Registration, c: DB, admin_id: int | None) -> Data:
-    need(await c.fetchval("select id from jurisdictions where id=$1", b.jurisdiction))
+    need(
+        await c.fetchval(
+            "select id from jurisdictions where id=$1 and intake_enabled for share",
+            b.jurisdiction,
+        )
+    )
     hashed = await asyncio.to_thread(hash_password, b.password)
     status = "approved" if admin_id else "pending"
     uid = await c.fetchval(
@@ -389,6 +401,163 @@ async def logout(req: Request, res: Response, c: Conn) -> Data:
     return {}
 
 
+@api.get("/admin/configuration")
+async def configuration(c: Conn, u: Admin) -> Data:
+    return {
+        "locations": [
+            dict(r)
+            for r in await c.fetch(
+                "select id,district,taluka,intake_enabled,version from jurisdictions order by district,taluka"
+            )
+        ],
+        "schemes": await schemes(c),
+        "stages": stages,
+    }
+
+
+async def schemes(c: DB) -> list[Data]:
+    return [
+        dict(r)
+        for r in await c.fetch(
+            "select version,scheme,config from scheme_rules order by version"
+        )
+    ]
+
+
+@api.post("/admin/locations", status_code=201)
+async def add_location(b: cfg.Location, c: Conn, u: Admin) -> Data:
+    uid = await c.fetchval(
+        """insert into jurisdictions(district,taluka) values($1,$2)
+        on conflict do nothing returning id""",
+        b.district,
+        b.taluka,
+    )
+    need(uid, 409)
+    return {"id": uid}
+
+
+@api.patch("/admin/locations/{uid}")
+async def change_location(uid: int, b: cfg.LocationChange, c: Conn, u: Admin) -> Data:
+    need(
+        await c.fetchval(
+            """update jurisdictions set intake_enabled=$1,version=version+1
+        where id=$2 and version=$3 returning id""",
+            b.enabled,
+            uid,
+            b.version,
+        ),
+        409,
+    )
+    return {"ok": True}
+
+
+@api.post("/admin/schemes", status_code=201)
+async def publish_scheme(b: cfg.PublishScheme, c: Conn, u: Admin) -> Data:
+    config: Data = {}
+    if b.base is not None:
+        previous = await c.fetchval(
+            "select config from scheme_rules where version=$1", b.base
+        )
+        need(previous, 404)
+        config = previous
+    need(set(b.labels) <= set(stages))
+    config.update(
+        source=str(b.source),
+        days=b.days,
+        maxHa=float(b.max_area),
+        exampleCapPerHa=str(b.cap),
+        rates={"small": b.small_rate, "other": b.other_rate},
+        pendingDays=b.pending_days,
+        dueDays=b.due_days,
+        docs=list(dict.fromkeys(b.docs)),
+        questions=list(dict.fromkeys(b.questions)),
+        clear={k: "no" if k == "discrepancy" else "yes" for k in b.questions},
+        stageLabels=b.labels,
+        publishedBy=u["id"],
+    )
+    need(
+        await c.fetchval(
+            """insert into scheme_rules(version,scheme,config) values($1,$2,$3)
+        on conflict do nothing returning version""",
+            b.version,
+            b.scheme,
+            config,
+        ),
+        409,
+    )
+    return {"version": b.version}
+
+
+@api.patch("/auth/preferences")
+async def preferences(b: cfg.Preferences, c: Conn, u: Authenticated) -> Data:
+    version = await c.fetchval(
+        """update users set language=$1,reminders=$2,preference_version=preference_version+1
+        where id=$3 and preference_version=$4 returning preference_version""",
+        b.language,
+        b.reminders,
+        u["id"],
+        b.version,
+    )
+    need(version, 409)
+    return {"version": version}
+
+
+@api.get("/intake/schemes")
+async def intake_schemes(c: Conn, u: User) -> list[Data]:
+    need(u["role"] == "taluka", 403)
+    return await schemes(c)
+
+
+@api.post("/applications", status_code=201)
+async def create_application(b: cfg.Intake, c: Conn, u: User) -> Data:
+    need(u["role"] == "taluka", 403)
+    need(
+        await c.fetchval(
+            "select id from jurisdictions where id=$1 and intake_enabled for share",
+            u["j"],
+        ),
+        403,
+    )
+    config = await c.fetchval(
+        "select config from scheme_rules where version=$1", b.rule
+    )
+    need(
+        config
+        and b.area <= b.land
+        and b.area <= Decimal(str(config["maxHa"]))
+        and b.category in config["rates"]
+    )
+    ref = "KS-" + uuid4().hex[:12].upper()
+    await c.execute(
+        "insert into farmers(id,name,village,category) values($1,$2,$3,$4)",
+        ref,
+        b.name,
+        b.village,
+        b.category,
+    )
+    await c.execute(
+        """insert into applications(id,farmer,j,rule,status,land,area,survey,crop,cost,created,officer_intake)
+        values($1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true)""",
+        ref,
+        u["j"],
+        b.rule,
+        stages[0],
+        b.land,
+        b.area,
+        b.survey,
+        b.crop,
+        b.cost,
+        today(),
+    )
+    await c.execute(
+        "insert into history(app,actor,action,status) values($1,$2,'received',$3)",
+        ref,
+        u["id"],
+        stages[0],
+    )
+    return {"id": ref}
+
+
 @api.get("/auth/me")
 async def me(u: Authenticated) -> Data:
     return dict(**u, demo=demo)
@@ -465,6 +634,7 @@ async def dashboard(section: str, c: Conn, u: User) -> Any:
         stats=stats,
         counts=counts,
         queue=queue,
+        reminders=[x for x in queue if x["urgent"]][:5] if u["reminders"] else [],
         recent=recent,
         stages=stages,
         villages=sorted({x["village"] for x in rows}),
@@ -600,7 +770,15 @@ async def upload(
     need(
         ("draft" in options(a, u))
         if photo
-        else ("confirm-verification" in options(a, u) and kind in a["config"]["docs"]),
+        else (
+            ("confirm-verification" in options(a, u) and kind in a["config"]["docs"])
+            or (kind == "invoice" and "receiveInvoice" in options(a, u))
+            or (
+                kind == "invoice"
+                and a["officer_intake"]
+                and "verify-invoice" in options(a, u)
+            )
+        ),
         403,
     )
     data = await file.read(5242881)
@@ -614,13 +792,20 @@ async def upload(
             file.content_type,
         )
     else:
+        basename = (file.filename or "").replace(chr(92), "/").rsplit("/", 1)[-1]
+        filename = "".join(char for char in basename if char.isprintable()).strip()[
+            :255
+        ]
         await c.execute(
-            """insert into documents(app,kind,key,mime,hash) values($1,$2,$3,$4,$5) on conflict(app,kind) do update set key=$3,mime=$4,hash=$5,state='pending',fields=null,actor=null,verified=null""",
+            """insert into documents(app,kind,key,mime,hash,filename) values($1,$2,$3,$4,$5,$6)
+            on conflict(app,kind) do update set key=$3,mime=$4,hash=$5,filename=$6,
+            state='pending',fields=null,actor=null,verified=null""",
             ref,
             kind,
             key,
             file.content_type,
             digest_bytes(data),
+            filename or None,
         )
     await audit(c, a, u, "upload", kind if not photo else "photo")
     return {}

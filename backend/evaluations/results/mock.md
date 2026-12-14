@@ -2,8 +2,8 @@
 
 - passed = 24
 - total = 24
-- mean_ms = 45.59
-- p95_ms = 0.23
+- mean_ms = 41.26
+- p95_ms = 0.06
 - estimated_cost = None
 - valid = 1
 - complete = 1

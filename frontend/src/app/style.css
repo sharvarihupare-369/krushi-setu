@@ -1301,3 +1301,34 @@ td a {
     grid-column: 2;
   }
 }
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.checkbox-field input {
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+}
+.upload input[hidden] {
+  display: none;
+}
+.upload small {
+  overflow-wrap: anywhere;
+}
+.upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.verification-block {
+  background: #fff5df;
+  border-radius: 8px;
+  color: #754300;
+  margin-block: 12px;
+  padding: 12px;
+}
+.verification-block ul {
+  list-style: disc inside;
+}

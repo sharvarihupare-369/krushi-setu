@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
+from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from .db import DB, demo, need, today
@@ -49,6 +50,10 @@ class Form(BaseModel):
     report: str = Field("", max_length=4000)
     visited: date | None = None
     location: tuple[float, float] | None = None
+    invoice_number: str = Field("", max_length=80)
+    invoice_dealer: str = Field("", max_length=100)
+    invoice_issued: date | None = None
+    invoice_amount: Decimal | None = Field(None, gt=0, max_digits=12, decimal_places=2)
     state: Literal["pending", "verified", "missing", "inconsistent", "clarify"] = (
         "pending"
     )
@@ -68,6 +73,8 @@ def options(a: Data, u: Data) -> list[str]:
     if not allowed(a, u) or roles[i] != u["role"]:
         return []
     if i in (2, 10):
+        if a.get("officer_intake"):
+            return ["receiveInvoice" if i == 2 else "recordCorrection"]
         return [actions[2] if i == 2 else "resubmit"] if demo else []
     return [actions[i]] + (
         ["submit"]
@@ -87,10 +94,16 @@ def targets(i: int) -> list[str]:
 def priority(a: Data) -> Data:
     i = stages.index(a["status"])
     days = (today() - a["updated"].astimezone(ZoneInfo("Asia/Kolkata")).date()).days
-    due = i == 2 and (a["deadline"] - today()).days <= 5
+    cfg = a.get("config", {})
+    due = (
+        i == 2
+        and a["deadline"] is not None
+        and (a["deadline"] - today()).days <= cfg.get("dueDays", 5)
+    )
     return dict(
         days=days,
-        urgent=i not in (8, 9) and (due or days >= 10 or i == 10),
+        urgent=i not in (8, 9)
+        and (due or days >= cfg.get("pendingDays", 10) or i == 10),
         reason="due"
         if due
         else "correction"
@@ -197,10 +210,19 @@ async def details(c: DB, a: Data, u: Data) -> Data:
     ref = a["id"]
     i = stages.index(a["status"])
     docs = await c.fetch(
-        "select id,kind,state,fields,actor,verified from documents where app=$1 order by kind",
+        "select id,kind,state,fields,actor,verified,filename from documents where app=$1 order by kind",
         ref,
     )
     a.update(priority(a), actions=options(a, u), targets=targets(i), owner=roles[i])
+    a["progress"] = [
+        {
+            "id": label,
+            "complete": i > n and i < 9,
+            "current": i == n,
+            "labels": a["config"].get("stageLabels", {}).get(label, {}),
+        }
+        for n, label in enumerate(stages[:9])
+    ]
     a["inspection"] = await c.fetchrow("select * from inspections where app=$1", ref)
     a["photos"] = await c.fetch("select id from inspection_photos where app=$1", ref)
     a["history"] = await c.fetch(
@@ -253,6 +275,34 @@ async def audit(
         )
 
 
+async def reset_correction(c: DB, a: Data, destination: str) -> None:
+    ref = a["id"]
+    stage = stages.index(destination)
+    await c.execute(
+        "update applications set target=null,recommended=null where id=$1", ref
+    )
+    if stage <= 4:
+        await c.execute("delete from inspections where app=$1", ref)
+        await c.execute("delete from inspection_photos where app=$1", ref)
+    if stage <= 3:
+        await c.execute("update applications set assigned=null where id=$1", ref)
+    if stage == 3:
+        await c.execute("update invoices set actor=null where app=$1", ref)
+        await c.execute(
+            "update documents set state='pending',verified=null,actor=null where app=$1 and kind='invoice'",
+            ref,
+        )
+    if stage == 0:
+        await c.execute("delete from pre_sanctions where app=$1", ref)
+        await c.execute("delete from invoices where app=$1", ref)
+        await c.execute("delete from documents where app=$1 and kind='invoice'", ref)
+        await c.execute("update applications set deadline=null where id=$1", ref)
+        await c.execute(
+            "update documents set state='pending',verified=null,actor=null where app=$1",
+            ref,
+        )
+
+
 async def transition(c: DB, a: Data, u: Data, action: str, b: Form) -> None:
     need(
         action in options(a, u),
@@ -273,13 +323,18 @@ async def transition(c: DB, a: Data, u: Data, action: str, b: Form) -> None:
             await c.execute(
                 "update applications set target=$2 where id=$1", ref, b.target
             )
+    elif action == "recordCorrection":
+        need(b.remarks)
+        new = a["target"]
+        await reset_correction(c, a, new)
     elif action == "resubmit":
         from .samples import correct
 
         new = a["target"]
         await correct(c, a, new)
     elif i == 0:
-        need(all(r["result"] == "PASS" for r in a["checks"]))
+        if any(r["result"] != "PASS" for r in a["checks"]):
+            raise HTTPException(422, "verificationIncomplete")
         extra = {"rules": a["checks"]}
         await c.execute(
             "insert into eligibility_checks(app,actor,results) values($1,$2,$3)",
@@ -306,6 +361,29 @@ async def transition(c: DB, a: Data, u: Data, action: str, b: Form) -> None:
         )
         await c.execute(
             "update applications set deadline=$2 where id=$1", ref, deadline
+        )
+    elif action == "receiveInvoice":
+        need(
+            b.invoice_number
+            and b.invoice_dealer
+            and b.invoice_issued
+            and b.invoice_amount
+        )
+        need(
+            a["pre"]
+            and a["pre"]["issued"] <= b.invoice_issued <= min(today(), a["deadline"])
+        )
+        need(b.invoice_amount <= a["cost"])
+        need(any(doc["kind"] == "invoice" for doc in a["documents"]))
+        await c.execute(
+            """insert into invoices(app,number,issued,dealer,amount,area)
+            values($1,$2,$3,$4,$5,$6)""",
+            ref,
+            b.invoice_number,
+            b.invoice_issued,
+            b.invoice_dealer,
+            b.invoice_amount,
+            a["area"],
         )
     elif i == 2:
         from .samples import invoice

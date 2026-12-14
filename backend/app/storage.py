@@ -1,8 +1,11 @@
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 import boto3
+from botocore.config import Config
+from botocore.exceptions import ClientError
 from PIL import Image
 from pypdf import PdfReader
 
@@ -33,12 +36,16 @@ def validate(data: bytes, mime: str, photo: bool = False) -> None:
         need(False, 415)
 
 
+def s3_client() -> Any:
+    endpoint = env("S3_ENDPOINT")
+    config = Config(s3={"addressing_style": "path"}) if endpoint else None
+    return boto3.client("s3", endpoint_url=endpoint, config=config)
+
+
 def store(data: bytes) -> str:
     key = uuid4().hex
     if bucket:
-        boto3.client("s3", endpoint_url=env("S3_ENDPOINT")).put_object(
-            Bucket=bucket, Key=key, Body=data
-        )
+        s3_client().put_object(Bucket=bucket, Key=key, Body=data)
     else:
         folder = Path("private-files")
         folder.mkdir(exist_ok=True, mode=0o700)
@@ -48,10 +55,15 @@ def store(data: bytes) -> str:
 
 def read(key: str) -> bytes:
     key = UUID(key).hex
+    local_file = Path("private-files") / key
     if bucket:
-        return (
-            boto3.client("s3", endpoint_url=env("S3_ENDPOINT"))
-            .get_object(Bucket=bucket, Key=key)["Body"]
-            .read()
-        )
-    return (Path("private-files") / key).read_bytes()
+        try:
+            return s3_client().get_object(Bucket=bucket, Key=key)["Body"].read()
+        except ClientError as exc:
+            # Files created before enabling the bucket still have their local keys.
+            if (
+                exc.response.get("Error", {}).get("Code") not in {"NoSuchKey", "404"}
+                or not local_file.is_file()
+            ):
+                raise
+    return local_file.read_bytes()

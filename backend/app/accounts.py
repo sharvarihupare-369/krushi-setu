@@ -30,7 +30,7 @@ async def locations(c: DB) -> list[Data]:
     return [
         dict(row)
         for row in await c.fetch(
-            "select id,district,taluka from jurisdictions order by district,taluka"
+            "select id,district,taluka from jurisdictions where intake_enabled order by district,taluka"
         )
     ]
 
@@ -70,7 +70,8 @@ async def change(c: DB, uid: int, actor: int, b: AccountChange) -> Data:
             b.role
             and b.jurisdiction
             and await c.fetchval(
-                "select id from jurisdictions where id=$1", b.jurisdiction
+                "select id from jurisdictions where id=$1 and intake_enabled for share",
+                b.jurisdiction,
             )
         )
         role, j = b.role, b.jurisdiction
