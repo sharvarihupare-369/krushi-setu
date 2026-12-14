@@ -303,5 +303,9 @@
   "selectedFile": "अपलोडसाठी निवडले",
   "replaceFile": "फाइल बदला",
   "chooseDocument": "फाइल निवडा",
-  "uploading": "अपलोड सुरू आहे…"
+  "uploading": "अपलोड सुरू आहे…",
+  "reviewDocument": "कागदपत्र तपासा",
+  "openOriginalDocument": "मूळ प्रत नवीन टॅबमध्ये उघडा",
+  "documentReviewStatus": "पडताळणीची स्थिती",
+  "documentReviewHelp": "खालील मूळ प्रत तपासा. नंतर स्थिती निवडून पडताळणी जतन करा."
 }

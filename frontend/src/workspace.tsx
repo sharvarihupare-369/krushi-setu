@@ -59,6 +59,7 @@ function Case({
   refresh,
 }: Props & { a: Detail; refresh: () => Promise<void> }) {
   const { label: l, date, num, locale } = useLabels();
+  const hasActions = a.actions.length > 0;
   const stage = summary.stages.indexOf(a.status),
     field = user.role === "field",
     editing = a.actions.includes("draft");
@@ -125,6 +126,31 @@ function Case({
     edit(d.fields || {});
     mark(d.state);
     show(undefined);
+  }
+  function focusDocumentSection(sectionId: string) {
+    requestAnimationFrame(() => {
+      const section = document.getElementById(sectionId);
+      section?.focus({ preventScroll: true });
+      section?.scrollIntoView({ block: "start" });
+    });
+  }
+  function openDocumentReview(saved: Doc) {
+    if (active !== saved.id) choose(saved);
+    select("documents");
+    focusDocumentSection("document-review");
+  }
+  function reviewPendingDocuments() {
+    const pending = blockedChecks.find((check) =>
+      a.config.docs.includes(check.id),
+    );
+    const saved = docs.find((item) => item.kind === pending?.id);
+    if (saved) openDocumentReview(saved);
+    else {
+      select("documents");
+      focusDocumentSection(
+        pending ? "document-row-" + pending.id : "document-list",
+      );
+    }
   }
   const path = "applications/" + id;
   async function perform(work: () => Promise<void>, save = true) {
@@ -634,7 +660,11 @@ function Case({
           </li>
         ))}
       </ol>
-      <div className="workspace">
+      <div
+        className={
+          hasActions ? "workspace workspace-with-actions" : "workspace"
+        }
+      >
         <section>
           <nav>
             {(field
@@ -664,40 +694,67 @@ function Case({
           {tab === "overview" && overview}
           {tab === "documents" && (
             <>
+              <h2
+                id="document-list"
+                className="document-scroll-target"
+                tabIndex={-1}
+              >
+                {l("documents")}
+              </h2>
               {[...a.config.docs, ...(a.invoice ? ["invoice"] : [])].map(
                 (k) => {
                   const d = docs.find((x) => x.kind === k);
                   return (
-                    <div key={k} className="document">
-                      <button
-                        aria-pressed={d?.id === active}
-                        disabled={!d || busy}
-                        onClick={() => d && choose(d)}
-                      >
-                        {l(k)} · {l(d?.state || "missing")}
-                      </button>
+                    <div
+                      key={k}
+                      className="document document-scroll-target"
+                      id={"document-row-" + k}
+                      tabIndex={-1}
+                    >
+                      <div className="document-identity">
+                        <strong>{l(k)}</strong>
+                        <span className="badge">
+                          {l(d?.state || "missing")}
+                        </span>
+                        {d && (
+                          <button
+                            type="button"
+                            className="outlineBtn"
+                            aria-label={l("reviewDocument") + " · " + l(k)}
+                            aria-pressed={d.id === active}
+                            disabled={busy || uploading}
+                            onClick={() => openDocumentReview(d)}
+                          >
+                            {l("reviewDocument")}
+                          </button>
+                        )}
+                      </div>
                       {stage === 0 && a.actions.length > 0 && upload(k)}
                     </div>
                   );
                 },
               )}
               {doc && (
-                <>
-                  <a id="review-preview" href={link(doc)} target="_blank">
-                    {l("preview")} ↗
-                  </a>
-                  <iframe
-                    title={l("preview")}
-                    src={link(doc)}
-                    className="w-full h-96"
-                  />
-                  {showData(
-                    doc.kind === "invoice" ? a.invoice : a,
-                    doc.kind === "invoice"
-                      ? ["number", "issued", "amount", "area", "dealer"]
-                      : ["name", "village", "land", "survey"],
-                  )}
-                  <fieldset disabled={readonly || busy}>
+                <div
+                  className="document-review document-scroll-target"
+                  id="document-review"
+                  tabIndex={-1}
+                >
+                  <div className="line">
+                    <h3>
+                      {l("reviewDocument")} · {l(doc.kind)}
+                    </h3>
+                    <a
+                      id="review-preview"
+                      href={link(doc)}
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      {l("openOriginalDocument")} ↗
+                    </a>
+                  </div>
+                  <fieldset disabled={readonly || busy || uploading}>
+                    {!readonly && <p>{l("documentReviewHelp")}</p>}
                     {Object.entries(fields).map(([k, v]) => (
                       <label key={k}>
                         {l("fields")} · {k}
@@ -709,48 +766,66 @@ function Case({
                         />
                       </label>
                     ))}
-                    <select
-                      aria-label={l("verify")}
-                      value={state}
-                      onChange={(e) => mark(e.target.value)}
-                    >
-                      {[
-                        "pending",
-                        "verified",
-                        "missing",
-                        "inconsistent",
-                        "clarify",
-                      ].map((k) => (
-                        <option key={k} value={k}>
-                          {l(k)}
-                        </option>
-                      ))}
-                    </select>
-                    {!readonly && (
-                      <Button
-                        onClick={() =>
-                          ask("verify", l(doc.kind) + " · " + l(state), () =>
-                            perform(async () => {
-                              await api(
-                                "documents/" + doc.id + "/verification",
-                                {
-                                  version: a.version,
-                                  confirm: true,
-                                  state,
-                                  fields,
-                                },
-                                "PATCH",
-                              );
-                              pick("");
-                            }),
-                          )
-                        }
-                      >
-                        {l("verify")}
-                      </Button>
-                    )}
+                    <div className="document-review-controls">
+                      <label>
+                        {l("documentReviewStatus")}
+                        <select
+                          value={state}
+                          onChange={(e) => mark(e.target.value)}
+                        >
+                          {[
+                            "pending",
+                            "verified",
+                            "missing",
+                            "inconsistent",
+                            "clarify",
+                          ].map((k) => (
+                            <option key={k} value={k}>
+                              {l(k)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {!readonly && (
+                        <Button
+                          onClick={() =>
+                            ask("verify", l(doc.kind) + " · " + l(state), () =>
+                              perform(async () => {
+                                await api(
+                                  "documents/" + doc.id + "/verification",
+                                  {
+                                    version: a.version,
+                                    confirm: true,
+                                    state,
+                                    fields,
+                                  },
+                                  "PATCH",
+                                );
+                                pick("");
+                                focusDocumentSection(
+                                  "document-row-" + doc.kind,
+                                );
+                              }),
+                            )
+                          }
+                        >
+                          {l("verify")}
+                        </Button>
+                      )}
+                    </div>
                   </fieldset>
-                </>
+                  <iframe
+                    title={l("preview") + " · " + l(doc.kind)}
+                    src={link(doc)}
+                    className="w-full h-96"
+                  />
+                  {showData(
+                    doc.kind === "invoice" ? a.invoice : a,
+                    doc.kind === "invoice"
+                      ? ["number", "issued", "amount", "area", "dealer"]
+                      : ["name", "village", "land", "survey"],
+                  )}
+                </div>
               )}
             </>
           )}
@@ -800,8 +875,8 @@ function Case({
               </article>
             ))}
         </section>
-        <div>
-          {a.actions.length > 0 && (
+        {hasActions && (
+          <div>
             <section className="actions" id="case-actions" tabIndex={-1}>
               <strong className="next-label">{l("nextAction")}</strong>
               <h3>{l(a.status)}</h3>
@@ -873,13 +948,7 @@ function Case({
                     <Button
                       variant="outline"
                       disabled={busy}
-                      onClick={() => {
-                        if (active !== invoiceDoc.id) choose(invoiceDoc);
-                        select("documents");
-                        requestAnimationFrame(() =>
-                          document.getElementById("review-preview")?.focus(),
-                        );
-                      }}
+                      onClick={() => openDocumentReview(invoiceDoc)}
                     >
                       {l("openInvoice")}
                     </Button>
@@ -930,18 +999,34 @@ function Case({
                         );
                         return (
                           <li key={check.id}>
-                            {l(check.id)} ·{" "}
-                            {l(
-                              saved?.state ||
-                                (a.config.docs.includes(check.id)
-                                  ? "missing"
-                                  : "unknown"),
+                            {saved ? (
+                              <button
+                                type="button"
+                                className="verification-document-link"
+                                disabled={busy || uploading}
+                                onClick={() => openDocumentReview(saved)}
+                              >
+                                {l(check.id)} · {l(saved.state)} →
+                              </button>
+                            ) : (
+                              <>
+                                {l(check.id)} ·{" "}
+                                {l(
+                                  a.config.docs.includes(check.id)
+                                    ? "missing"
+                                    : "unknown",
+                                )}
+                              </>
                             )}
                           </li>
                         );
                       })}
                     </ul>
-                    <button onClick={() => select("documents")}>
+                    <button
+                      type="button"
+                      disabled={busy || uploading}
+                      onClick={reviewPendingDocuments}
+                    >
                       {l("reviewDocuments")}
                     </button>
                   </div>
@@ -976,13 +1061,10 @@ function Case({
                 </Button>
               ))}
             </section>
-          )}
-          <ConfirmationDialog
-            request={pending}
-            close={() => setPending(null)}
-          />
-        </div>
+          </div>
+        )}
       </div>
+      <ConfirmationDialog request={pending} close={() => setPending(null)} />
     </>
   );
 }

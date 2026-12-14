@@ -303,5 +303,9 @@
   "selectedFile": "Selected for upload",
   "replaceFile": "Replace file",
   "chooseDocument": "Choose file",
-  "uploading": "Uploading…"
+  "uploading": "Uploading…",
+  "reviewDocument": "Review document",
+  "openOriginalDocument": "Open original in a new tab",
+  "documentReviewStatus": "Review status",
+  "documentReviewHelp": "Check the preview below. Then select a status and save your review."
 }

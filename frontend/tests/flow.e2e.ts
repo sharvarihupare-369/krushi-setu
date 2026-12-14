@@ -33,8 +33,8 @@ test("manual case including correction and role boundaries", async ({
     await expect(p.locator(".steps")).toBeVisible();
   }
   async function verify(kind: string) {
-    await click(kind + " · Pending");
-    await p.getByLabel("Save document review").selectOption("verified");
+    await click("Review document · " + kind);
+    await p.getByLabel("Review status").selectOption("verified");
     await confirmAction("Save document review");
     await expect(button(kind + " · Verified")).toBeVisible();
   }
@@ -87,7 +87,7 @@ test("manual case including correction and role boundaries", async ({
   await p.locator(".actions select").first().selectOption({ index: 1 });
   await expect(button("Verify invoice and assign")).toBeDisabled();
   await click("Open purchase invoice");
-  await p.getByLabel("Save document review").selectOption("verified");
+  await p.getByLabel("Review status").selectOption("verified");
   await expect(button("Verify invoice and assign")).toBeDisabled();
   await confirmAction("Save document review");
   await expect(button("Verify invoice and assign")).toBeEnabled();

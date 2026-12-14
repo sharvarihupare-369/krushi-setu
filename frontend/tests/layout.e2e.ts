@@ -46,6 +46,7 @@ test("officers can find tasks and reach case actions on narrow and wide screens"
       (k) => [k, 0],
     ),
   );
+  let hasActions = true;
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     return route.fulfill({
@@ -64,7 +65,7 @@ test("officers can find tasks and reach case actions on narrow and wide screens"
           : path.endsWith("/applications")
             ? { rows: [row], total: 1, page: 1 }
             : path.endsWith("/KS-TEST")
-              ? row
+              ? { ...row, actions: hasActions ? row.actions : [] }
               : {},
     });
   });
@@ -104,4 +105,20 @@ test("officers can find tasks and reach case actions on narrow and wide screens"
       await expect(page.locator(".next-label")).toBeInViewport();
     }
   }
+  const workspace = page.locator(".workspace");
+  const mainPanel = workspace.locator(":scope > section").first();
+  const widths = async () => ({
+    panel: (await mainPanel.boundingBox())!.width,
+    workspace: (await workspace.boundingBox())!.width,
+  });
+  await expect(page.locator("#case-actions")).toBeVisible();
+  const withActions = await widths();
+  expect(withActions.panel).toBeLessThan(withActions.workspace);
+
+  hasActions = false;
+  await page.reload();
+  await expect(mainPanel).toBeVisible();
+  await expect(page.locator("#case-actions")).toHaveCount(0);
+  const withoutActions = await widths();
+  expect(withoutActions.panel).toBeCloseTo(withoutActions.workspace);
 });

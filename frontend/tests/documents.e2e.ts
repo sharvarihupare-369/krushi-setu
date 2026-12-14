@@ -65,13 +65,11 @@ test("distinguishes selecting, uploading, and verifying a document", async ({
     exact: true,
   });
   await expect(confirm).toBeDisabled();
-  await page
-    .locator('input[type="file"]')
-    .setInputFiles({
-      name: "Demo evidence.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF demo"),
-    });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "Demo evidence.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF demo"),
+  });
   await expect(
     page.getByText("Selected for upload · Demo evidence.pdf"),
   ).toBeVisible();
@@ -87,10 +85,21 @@ test("distinguishes selecting, uploading, and verifying a document", async ({
   await expect(
     page.getByText("File uploaded · Demo evidence.pdf"),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Review document · Identity reference" }),
+  ).toBeVisible();
   await page
-    .getByRole("button", { name: "Identity reference · Pending" })
+    .locator("#verification-help")
+    .getByRole("button", { name: "Identity reference · Pending →" })
     .click();
-  await page.locator(".workspace select").selectOption("verified");
+  const review = page.locator("#document-review");
+  await expect(review).toBeFocused();
+  const status = review.getByLabel("Review status");
+  await expect(status).toBeInViewport();
+  const controlBox = await status.boundingBox();
+  const previewBox = await review.locator("iframe").boundingBox();
+  expect(controlBox!.y).toBeLessThan(previewBox!.y);
+  await status.selectOption("verified");
   await page.getByRole("button", { name: "Save document review" }).click();
   await page
     .getByRole("alertdialog")

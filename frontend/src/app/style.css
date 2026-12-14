@@ -350,8 +350,11 @@ section {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .workspace {
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 32%);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
+}
+.workspace-with-actions {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 32%);
 }
 table {
   border-collapse: collapse;
@@ -1362,4 +1365,42 @@ td a {
   .loading-indicator-ring {
     animation: none;
   }
+}
+
+.document-identity,
+.document-review-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.document-scroll-target {
+  scroll-margin-top: 160px;
+}
+.document-review {
+  margin-top: 20px;
+}
+.document-review fieldset {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #f5faf7;
+}
+.document-review-controls {
+  align-items: end;
+}
+.document-review-controls label {
+  margin: 0;
+  flex: 1 1 180px;
+}
+.document-review-controls label select {
+  margin-bottom: 0;
+}
+.verification-block .verification-document-link {
+  display: inline;
+  min-height: 36px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
