@@ -41,14 +41,18 @@ test("applications show a loader while data is pending", async ({ page }) => {
 
   await page.goto("/?view=list");
   const loader = page.getByRole("status", { name: "Loading…" });
+  const apiLoader = page.getByRole("progressbar", { name: "Loading…" });
   await expect(page.locator("header")).toContainText("Demo Officer");
   await expect(loader).toBeVisible();
+  await expect(apiLoader).toBeVisible();
   sendSummary();
   await expect(
     page.getByRole("heading", { name: "Applications · 0" }),
   ).toBeVisible();
   await expect(loader).toBeVisible();
+  await expect(apiLoader).toBeVisible();
   sendApplications();
   await expect(page.getByText("No records found")).toBeVisible();
   await expect(loader).toHaveCount(0);
+  await expect(apiLoader).toHaveCount(0);
 });

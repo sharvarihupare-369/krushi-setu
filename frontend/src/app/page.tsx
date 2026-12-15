@@ -1,5 +1,5 @@
 "use client";
-import { LoadingIndicator } from "../components/loading-indicator";
+import { ApiLoader, LoadingIndicator } from "../components/loading-indicator";
 import { useState, useEffect, useCallback } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import {
@@ -102,6 +102,7 @@ export default function Page() {
         messages={locale === "mr" ? mr : en}
         timeZone="Asia/Kolkata"
       >
+        <ApiLoader />
         <Notifications />
         <Portal changeLanguage={changeLanguage} />
       </NextIntlClientProvider>
